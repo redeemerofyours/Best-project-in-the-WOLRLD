@@ -33,9 +33,10 @@ using RCall
 using LinearAlgebra, Printf,  Plots
 using PrettyTables
 using StateSpaceModels
-using CUDA
+# using CUDA
 
-
+using KernelAbstractions
+using LinearAlgebra: BLAS, QR
 
 
 # Load data
@@ -116,12 +117,5 @@ function plot_RV(RVs_df::DataFrame)
 end
 
 
-function train_val_split(data::DataFrame, train_ratio::Float64=0.8)
-    n = nrow(data)
-    train_size = Int(floor(n * train_ratio))
-    train_data = data[1:train_size, :]
-    val_data = data[train_size+1:end, :]
-    return train_data, val_data
-end
 
 println("Iniciation.jl loaded successfully.")

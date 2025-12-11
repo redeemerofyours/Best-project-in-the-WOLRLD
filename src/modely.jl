@@ -1,16 +1,5 @@
-import Pkg
-
-using DrWatson
-@quickactivate
-
-include(srcdir("separate_data_loading.jl"))
-
 function estimate_HAR(RVs_df, train_ratio::Float64=0.8)
-    predictors = HAR_regressors(RVs_df.RV)
-    RVs_df = RVs_df[23:end, :]
-    RVs_df.RVd = predictors[:, 1]
-    RVs_df.RVw = predictors[:, 2]
-    RVs_df.RVm = predictors[:, 3]
+    RVs_df = na_HAR_data(RVs_df)
 
     train, val = train_val_split(RVs_df, train_ratio)
     model = lm(@formula(RV ~ RVd + RVw + RVm), train)
@@ -20,20 +9,62 @@ function estimate_HAR(RVs_df, train_ratio::Float64=0.8)
     return model, train_preds, val_preds
 end
 
-function estimate_HAR_Optim(RVs_df, method, train_ratio=0.8)
-    predictors = HAR_regressors(RVs_df.RV)
-    RVs_df = RVs_df[23:end, :]
-    RVs_df.RVd = predictors[:, 1]
-    RVs_df.RVw = predictors[:, 2]
-    RVs_df.RVm = predictors[:, 3]
+function TVP_HAR(data :: DataFrame;
+                 bandwidth::Float64 = 0.1,
+                 kernel::Function = epanechnikov,
+                 length_scale::Int = 8)
+    
+    T = nrow(data)
 
-    train, val = train_val_split(RVs_df, train_ratio)
+    u_full = collect(1:T) ./ T
+    beta0_hat = fill(NaN, T)
+    phi_hat = fill(NaN, T, 3)
 
-    loss_train(θ) = begin
-        preds = θ[1] .+ θ[2] .* train.RVd .+ θ[3] .* train.RVw .+ θ[4] .* train.RVm
-        return mean((train.RV .- preds) .^ 2)
+    Y = data.RV
+    X = hcat(data.RVd, data.RVw, data.RVm)
+    uY = u_full
+
+    for j in 1:(T-1)   # j corresponds to time t=j+1
+        u0 = uY[j]
+        du = uY .- u0
+        
+        w = kernel.(du ./ bandwidth) ./ bandwidth
+        idx = findall(w .> 0) # Indexy s nenulovou váhou
+        
+        if length(idx) < length_scale
+            continue
+        end
+        
+        Z = hcat(ones(length(idx)),
+                 X[idx],
+                 du[idx],
+                 du[idx] .* X[idx])
+
+        Yloc = Y[idx]
+
+        wroot = sqrt.(w[idx])
+        Ztilde = Z .* wroot
+        Ytilde = Yloc .* wroot
+
+        β = Ztilde \ Ytilde
+
+        a0 = β[1]
+        phi_vals= β[2:4]
+
+        t_idx = j
+        beta0_hat[t_idx] = a0
+        phi_hat[t_idx, :] = phi_vals
     end
 
-    params = optimize(loss_train, zeros(4), method()).minimizer
-    return params
+    beta_df = DataFrame(
+        Date = data.Date,
+        RV0=beta0_hat,
+        RVd=phi_hat[:, 1],
+        RVw=phi_hat[:, 2],
+        RVm=phi_hat[:, 3]
+        )
+
+    return beta_df
 end
+
+
