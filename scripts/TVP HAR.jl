@@ -189,6 +189,7 @@ function oos_forecast_tvp_har_LL(RVs_df::DataFrame;
     for H in horizons
         
         # Incializace vektorů pro aktuální horizont H
+        time_axis = Int[]  # Časové indexy predikcí
         y_true = Float64[] # Skutečné hodnoty volatility
         y_pred = Float64[] # Predikované hodnoty volatility
         
